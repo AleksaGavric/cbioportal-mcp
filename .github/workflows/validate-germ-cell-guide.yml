@@ -18,7 +18,6 @@ jobs:
             python: '3.13'
     env:
       UV_PYTHON: ${{ matrix.python }}
-      FASTMCP_HOME: ${{ runner.temp }}/fastmcp
       SOURCE_REVISION: ebe01d39270a57d985bcebd1d53aeee51ef16642
     steps:
       - uses: actions/checkout@v6
@@ -35,6 +34,7 @@ jobs:
         run: |
           uv run --frozen ruff check tests/test_germ_cell_guide.py
           uv run --frozen black --check tests/test_germ_cell_guide.py
+          export FASTMCP_HOME="$RUNNER_TEMP/fastmcp"
           uv run --frozen pytest -q --junitxml="$RUNNER_TEMP/tests.xml"
       - uses: actions/upload-artifact@v4
         if: always()
