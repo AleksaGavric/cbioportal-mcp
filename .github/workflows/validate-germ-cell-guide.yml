@@ -1,0 +1,43 @@
+name: Validate germ-cell guide source
+on:
+  push:
+    branches: [ci/germ-cell-guide-validation]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            python: '3.10'
+          - os: macos-15
+            python: '3.13'
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+      FASTMCP_HOME: ${{ runner.temp }}/fastmcp
+      SOURCE_REVISION: ebe01d39270a57d985bcebd1d53aeee51ef16642
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ebe01d39270a57d985bcebd1d53aeee51ef16642
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Verify source and install locked dependencies
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_REVISION"
+          uv sync --frozen --extra dev
+      - name: Test guide and full suite
+        run: |
+          uv run --frozen ruff check tests/test_germ_cell_guide.py
+          uv run --frozen black --check tests/test_germ_cell_guide.py
+          uv run --frozen pytest -q --junitxml="$RUNNER_TEMP/tests.xml"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guide-tests-${{ matrix.os }}
+          path: ${{ runner.temp }}/tests.xml
