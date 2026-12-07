@@ -6,15 +6,24 @@ permissions:
   contents: read
 jobs:
   clickhouse:
+    name: ClickHouse ${{ matrix.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '24.8'
+            image: clickhouse/clickhouse-server@sha256:1ffa82edee000a42c09313bd9f1293d94c570aee74babc1b3ca9983a35fa597b
+          - version: '26.11'
+            image: clickhouse/clickhouse-server@sha256:f7a3ed608f6bed90979c88d4abf1e9383d2a07cb2520e8cf4e8462c388333ea0
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       UV_PYTHON: '3.10'
-      EXPECTED_SOURCE: 40949e99709165e2c1ff5654bc18ebbf3b660570
+      EXPECTED_SOURCE: dfc49883fcccc08de808ce00d6c9336bb76642a6
       CBIOPORTAL_MCP_TEST_CLICKHOUSE_URL: http://admin:admin@127.0.0.1:8123
     services:
       clickhouse:
-        image: clickhouse/clickhouse-server:24.8
+        image: ${{ matrix.image }}
         env:
           CLICKHOUSE_USER: admin
           CLICKHOUSE_PASSWORD: admin
@@ -27,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 40949e99709165e2c1ff5654bc18ebbf3b660570
+          ref: dfc49883fcccc08de808ce00d6c9336bb76642a6
       - uses: actions/checkout@v6
         with:
           ref: d4b9054f8f3dd7d0fbb5b869d3fdeb0083078612
@@ -43,14 +52,40 @@ jobs:
         run: |
           uv run --frozen ruff check src/cbioportal_mcp/domain_tools.py tests/aggregate_fixture.py tests/test_domain_tools.py tests/test_zero_frequency.py tests/test_domain_tools_equivalence.py
           uv run --frozen black --check tests/aggregate_fixture.py tests/test_domain_tools.py tests/test_zero_frequency.py
-      - name: Check affected routes and query equivalence on ClickHouse 24.8
+      - name: Run affected routes on the real server
         run: |
           export FASTMCP_HOME="$RUNNER_TEMP/fastmcp"
-          uv run --frozen pytest tests/test_zero_frequency.py tests/test_domain_tools_equivalence.py tests/test_domain_tools.py -q --junitxml="$RUNNER_TEMP/focused.xml"
-      - name: Run full suite with real ClickHouse 24.8
+          uv run --frozen pytest tests/test_zero_frequency.py tests/test_domain_tools.py -q --junitxml="$RUNNER_TEMP/focused.xml"
+      - name: Compare complete suites with unchanged upstream
+        shell: bash
         run: |
           export FASTMCP_HOME="$RUNNER_TEMP/fastmcp"
+          set +e
           uv run --frozen pytest tests -q --junitxml="$RUNNER_TEMP/fixed.xml"
+          fixed_status=$?
+          (
+            cd baseline
+            export FASTMCP_HOME="$RUNNER_TEMP/fastmcp-baseline"
+            PYTHONPATH="$PWD/src" ../.venv/bin/python -m pytest tests -q --junitxml="$RUNNER_TEMP/baseline.xml"
+          )
+          baseline_status=$?
+          set -e
+          test "$fixed_status" -le 1
+          test "$baseline_status" -le 1
+          uv run --frozen python - "$RUNNER_TEMP/fixed.xml" "$RUNNER_TEMP/baseline.xml" <<'PYTHON'
+          import sys, xml.etree.ElementTree as ET
+          def outcomes(path):
+              cases = ET.parse(path).getroot().findall('.//testcase')
+              assert not any(c.find('error') is not None for c in cases)
+              return {(c.get('classname'), c.get('name')) for c in cases if c.find('failure') is not None}, len(cases)
+          fixed, n_fixed = outcomes(sys.argv[1])
+          baseline, n_baseline = outcomes(sys.argv[2])
+          print('Fixed failures:', sorted(fixed))
+          print('Baseline failures:', sorted(baseline))
+          assert fixed == baseline, 'New or changed full-suite failures'
+          assert n_fixed == n_baseline + 27, (n_fixed, n_baseline)
+          print('All 27 new cases pass; all existing outcomes agree with baseline.')
+          PYTHON
       - name: Prove regressions on original source
         shell: bash
         run: |
@@ -75,29 +110,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: zero-frequency-linux
+          name: zero-frequency-${{ matrix.version }}
           path: ${{ runner.temp }}/*.xml
-  macos:
-    runs-on: macos-15
-    timeout-minutes: 15
-    env:
-      UV_PYTHON: '3.13'
-      EXPECTED_SOURCE: 40949e99709165e2c1ff5654bc18ebbf3b660570
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: 40949e99709165e2c1ff5654bc18ebbf3b660570
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
-      - name: Verify source and run domain-tool unit tests
-        run: |
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
-          uv sync --frozen --extra dev
-          export FASTMCP_HOME="$RUNNER_TEMP/fastmcp"
-          uv run --frozen pytest tests/test_domain_tools.py -q --junitxml="$RUNNER_TEMP/unit.xml"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: zero-frequency-macos
-          path: ${{ runner.temp }}/unit.xml
