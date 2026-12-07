@@ -10,7 +10,7 @@ jobs:
     timeout-minutes: 30
     env:
       UV_PYTHON: '3.10'
-      EXPECTED_SOURCE: 1d98f4ebad2fbd2221e07e3d62a4e8089922f000
+      EXPECTED_SOURCE: 40949e99709165e2c1ff5654bc18ebbf3b660570
       CBIOPORTAL_MCP_TEST_CLICKHOUSE_URL: http://admin:admin@127.0.0.1:8123
     services:
       clickhouse:
@@ -27,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 1d98f4ebad2fbd2221e07e3d62a4e8089922f000
+          ref: 40949e99709165e2c1ff5654bc18ebbf3b660570
       - uses: actions/checkout@v6
         with:
           ref: d4b9054f8f3dd7d0fbb5b869d3fdeb0083078612
@@ -41,8 +41,12 @@ jobs:
           uv sync --frozen --extra dev
       - name: Check changed Python
         run: |
-          uv run --frozen ruff check src/cbioportal_mcp/domain_tools.py tests/aggregate_fixture.py tests/test_domain_tools.py tests/test_zero_frequency.py
+          uv run --frozen ruff check src/cbioportal_mcp/domain_tools.py tests/aggregate_fixture.py tests/test_domain_tools.py tests/test_zero_frequency.py tests/test_domain_tools_equivalence.py
           uv run --frozen black --check tests/aggregate_fixture.py tests/test_domain_tools.py tests/test_zero_frequency.py
+      - name: Check affected routes and query equivalence on ClickHouse 24.8
+        run: |
+          export FASTMCP_HOME="$RUNNER_TEMP/fastmcp"
+          uv run --frozen pytest tests/test_zero_frequency.py tests/test_domain_tools_equivalence.py tests/test_domain_tools.py -q --junitxml="$RUNNER_TEMP/focused.xml"
       - name: Run full suite with real ClickHouse 24.8
         run: |
           export FASTMCP_HOME="$RUNNER_TEMP/fastmcp"
@@ -78,11 +82,11 @@ jobs:
     timeout-minutes: 15
     env:
       UV_PYTHON: '3.13'
-      EXPECTED_SOURCE: 1d98f4ebad2fbd2221e07e3d62a4e8089922f000
+      EXPECTED_SOURCE: 40949e99709165e2c1ff5654bc18ebbf3b660570
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 1d98f4ebad2fbd2221e07e3d62a4e8089922f000
+          ref: 40949e99709165e2c1ff5654bc18ebbf3b660570
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
