@@ -1,0 +1,99 @@
+name: Validate zero-frequency source
+on:
+  push:
+    branches: [ci/zero-frequency-validation]
+permissions:
+  contents: read
+jobs:
+  clickhouse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      UV_PYTHON: '3.10'
+      EXPECTED_SOURCE: 1d98f4ebad2fbd2221e07e3d62a4e8089922f000
+      CBIOPORTAL_MCP_TEST_CLICKHOUSE_URL: http://admin:admin@127.0.0.1:8123
+    services:
+      clickhouse:
+        image: clickhouse/clickhouse-server:24.8
+        env:
+          CLICKHOUSE_USER: admin
+          CLICKHOUSE_PASSWORD: admin
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: '1'
+        ports:
+          - 8123:8123
+        options: >-
+          --health-cmd "clickhouse-client --user admin --password admin --query 'SELECT 1'"
+          --health-interval 10s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 1d98f4ebad2fbd2221e07e3d62a4e8089922f000
+      - uses: actions/checkout@v6
+        with:
+          ref: d4b9054f8f3dd7d0fbb5b869d3fdeb0083078612
+          path: baseline
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Verify source and install locked dependencies
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
+          uv sync --frozen --extra dev
+      - name: Check changed Python
+        run: |
+          uv run --frozen ruff check src/cbioportal_mcp/domain_tools.py tests/aggregate_fixture.py tests/test_domain_tools.py tests/test_zero_frequency.py
+          uv run --frozen black --check tests/aggregate_fixture.py tests/test_domain_tools.py tests/test_zero_frequency.py
+      - name: Run full suite with real ClickHouse 24.8
+        run: |
+          export FASTMCP_HOME="$RUNNER_TEMP/fastmcp"
+          uv run --frozen pytest -q --junitxml="$RUNNER_TEMP/fixed.xml"
+      - name: Prove regressions on original source
+        shell: bash
+        run: |
+          cp tests/test_zero_frequency.py tests/test_domain_tools.py baseline/tests/
+          set +e
+          (
+            cd baseline
+            export FASTMCP_HOME="$RUNNER_TEMP/fastmcp-baseline"
+            PYTHONPATH="$PWD/src" ../.venv/bin/python -m pytest tests/test_zero_frequency.py tests/test_domain_tools.py::test_cancer_type_oracle_includes_profiled_groups_without_events -q --junitxml="$RUNNER_TEMP/baseline-regressions.xml"
+          )
+          status=$?
+          set -e
+          test "$status" -eq 1
+          uv run --frozen python - "$RUNNER_TEMP/baseline-regressions.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = ET.parse(sys.argv[1]).getroot().findall('.//testcase')
+          assert len(cases) == 27, len(cases)
+          assert sum(c.find('failure') is not None for c in cases) == 25
+          assert not any(c.find('error') is not None or c.find('skipped') is not None for c in cases)
+          print('Original source: 25 expected regression failures and two invalid-gene controls pass.')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zero-frequency-linux
+          path: ${{ runner.temp }}/*.xml
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      UV_PYTHON: '3.13'
+      EXPECTED_SOURCE: 1d98f4ebad2fbd2221e07e3d62a4e8089922f000
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 1d98f4ebad2fbd2221e07e3d62a4e8089922f000
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Verify source and run domain-tool unit tests
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
+          uv sync --frozen --extra dev
+          export FASTMCP_HOME="$RUNNER_TEMP/fastmcp"
+          uv run --frozen pytest tests/test_domain_tools.py -q --junitxml="$RUNNER_TEMP/unit.xml"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zero-frequency-macos
+          path: ${{ runner.temp }}/unit.xml
