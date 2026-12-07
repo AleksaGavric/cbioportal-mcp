@@ -46,7 +46,7 @@ jobs:
       - name: Run full suite with real ClickHouse 24.8
         run: |
           export FASTMCP_HOME="$RUNNER_TEMP/fastmcp"
-          uv run --frozen pytest -q --junitxml="$RUNNER_TEMP/fixed.xml"
+          uv run --frozen pytest tests -q --junitxml="$RUNNER_TEMP/fixed.xml"
       - name: Prove regressions on original source
         shell: bash
         run: |
