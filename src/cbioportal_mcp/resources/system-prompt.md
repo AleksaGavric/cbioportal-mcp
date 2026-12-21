@@ -55,7 +55,7 @@ Use the guides for full details; this is a quick reminder:
 
 For the most common frequency questions, call these before writing SQL: `get_alteration_frequency(gene, study_id, alteration_type)`, `get_top_altered_genes(study_id, alteration_type, top_n)`, `get_gene_frequency_by_cancer_type(gene, alteration_type, top_n, preference)`, and `get_profiled_counts(study_id)` (study-wide profile counts, not gene denominators). They apply the same filters and denominators as the mutation-frequency guide's views. Report their numbers as-is.
 
-In `sample_to_gene_panel_derived` each sample repeats across molecular profiles. For specimens per panel use `uniqExact(sample_unique_id)`. For mutation frequencies restrict the denominator to samples tested for the gene.
+In `sample_to_gene_panel_derived` a specimen can have several molecular profiles. For specimens per panel use `uniqExact(sample_unique_id)`. For mutation frequencies restrict the denominator to samples tested for the gene.
 
 ## Reading Tool Results
 

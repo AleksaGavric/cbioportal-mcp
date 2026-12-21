@@ -372,7 +372,7 @@ For accurate gene mutation frequency calculations, you must use gene-specific pr
 
 ### How many specimens were tested on each panel?
 
-One specimen can have separate mutation, copy number and structural variant profiles on the same panel. `count(*)` counts those assignments. Count distinct specimens in each group, including after joining sample attributes such as `SAMPLE_TYPE`.
+A specimen can have mutation, copy number and structural variant profiles on the same panel. Each profile adds a row. Count distinct specimens per panel ID, even after joining sample attributes.
 
 ```sql
 SELECT gene_panel_id, uniqExact(sample_unique_id) AS specimens
@@ -382,7 +382,7 @@ GROUP BY gene_panel_id
 ORDER BY gene_panel_id;
 ```
 
-For mutation testing only, add `AND alteration_type = 'MUTATION_EXTENDED'` before grouping. Keep the distinct count even when filtering by type. For a study total, count distinct samples across panels because one sample can belong to several panels. For a gene frequency, use the gene-specific coverage in Step 2 below. Samples without mutation profiling cannot enter that denominator.
+For mutation testing, add `AND alteration_type = 'MUTATION_EXTENDED'` before grouping. A specimen without a mutation profile does not belong in that count. For a study total, count distinct specimens across panels. For a gene frequency, use the gene-specific coverage in Step 2 below.
 
 ## Critical Principles
 
@@ -437,7 +437,7 @@ WHERE stgp.alteration_type = 'MUTATION_EXTENDED'
 ```
 
 ### WES (Whole Exome Sequencing) Studies
-When every mutation profile in the study uses WES, count specimens with a mutation profile. Some study specimens may lack one. For mixed WES and panel studies use the panel and WES coverage views above.
+For studies using WES (gene_panel_id = 'WES'), ALL genes are profiled in ALL samples. You can use a simpler approach:
 
 ```sql
 -- For WES studies: total profiled = total samples with mutation profiling
