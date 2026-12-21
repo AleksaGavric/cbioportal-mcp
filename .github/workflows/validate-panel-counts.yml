@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 30
     env:
       UV_PYTHON: '3.10'
-      EXPECTED_SOURCE: d436a24a7f0b6fcc082fa73dc847009f131942a1
+      EXPECTED_SOURCE: a98d65de0f006caa5739562f92b432e5af863c06
       CBIOPORTAL_MCP_TEST_CLICKHOUSE_URL: http://admin:admin@127.0.0.1:8123
     services:
       clickhouse:
@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: d436a24a7f0b6fcc082fa73dc847009f131942a1
+          ref: a98d65de0f006caa5739562f92b432e5af863c06
       - uses: actions/checkout@v6
         with:
           ref: 84713b77aa4753dc6f3d48cfb87e5249b495951e
